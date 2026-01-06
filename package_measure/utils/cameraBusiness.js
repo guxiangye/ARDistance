@@ -35,6 +35,8 @@ var lastPoint;
 var devicePixelRatio;
 // 光标模型的默认缩放大小
 const modelScale = 0.1;
+// 保存绘制的点模型（起点/终点的圆柱），用于后续清除
+var pointModels = [];
 
 // 修改：创建AR的坐标系
 function initWorldTrack(model) {
@@ -82,7 +84,7 @@ function loadModel(modelUrl, callback) {
 
     var loader = new THREE.GLTFLoader();
     wx.showLoading({
-        title: 'Loading Model...',
+        title: '模型加载中...',
     });
     loader.load(modelUrl,
         function (gltf) {
@@ -102,7 +104,7 @@ function loadModel(modelUrl, callback) {
             console.log('loadModel', error);
             wx.hideLoading();
             wx.showToast({
-                title: 'Loading model failed.',
+                title: '模型加载失败.',
                 icon: 'none',
                 duration: 3000,
             });
@@ -179,7 +181,7 @@ function initTHREE() {
 
     // 绘制线条的辅助工具
     painter = new TubePainter(THREE);
-    painter.setSize(0.4);
+    painter.setSize(0.2);
     painter.mesh.material.side = THREE.DoubleSide;
     scene.add(painter.mesh);
 
@@ -279,12 +281,43 @@ function addPoint(color) {
     const material = new THREE.MeshBasicMaterial({ color: color });
     const cylinder = new THREE.Mesh(geometry, material);
     addModelByReticle(cylinder, reticle, true)
+    // 将点模型存入数组，方便后续清除
+    pointModels.push(cylinder);
+}
+
+// 新增：清除所有绘制的线条和点模型
+function clearPaint() {
+    // 1. 清空线条（重置painter的路径）
+    if (painter) {
+        painter.clear(); // 替换原有的painter.paths = []
+    }
+
+    // 2. 移除并销毁所有点模型（起点/终点的圆柱）
+    if (pointModels.length > 0) {
+        pointModels.forEach(point => {
+            // 从场景移除点模型
+            if (scene && scene.remove) {
+                scene.remove(point);
+            }
+            // 销毁几何体和材质，释放内存（避免内存泄漏）
+            if (point.geometry) point.geometry.dispose();
+            if (point.material) point.material.dispose();
+        });
+        pointModels = []; // 清空数组
+    }
+
+    // 3. 重置绘制状态
+    lastPoint = null;
 }
 
 // 在光标的位置放置3D模型
 function setRuler(callback) {
     if (!reticle || !painter) {
         return
+    }
+
+    if (!isStartPaint) {
+        clearPaint();
     }
 
     const currentPoint = reticle.position
@@ -392,4 +425,5 @@ module.exports = {
     setReticle,
     setRuler,
     dispose,
+    clearPaint,
 }
