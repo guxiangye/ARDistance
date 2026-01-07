@@ -5,16 +5,38 @@
 }
 
 .cover-view{
-    color:#00B0CF;
-    background:#000000;
-    opacity:0.6;
+    color:#FFF;
+    background:rgba(0,0,0,0.5);
     padding:15px;
     position:absolute;
     text-align:center;
     width:50%;
     margin-left:-25%;
-    left:50%;
+    left:30%;
     bottom:50px;
 }
 
+.add1 {
+    position:absolute;
+    right:40rpx;
+    bottom:50px;
+    z-index:999;
+    background:rgba(0,128,255,0.8);
+    color:white;
+    padding:8rpx 20rpx;
+    border-radius:8rpx;
+    font-size:24rpx;
+}
+
+.add2 {
+    position:absolute;
+    right:40rpx;
+    bottom: 78px;
+    z-index:999;
+    background:rgba(0,128,255,0.8);
+    color:white;
+    padding:8rpx 20rpx;
+    border-radius:8rpx;
+    font-size:24rpx;
+}
 

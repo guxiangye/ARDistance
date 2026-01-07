@@ -1,22 +1,21 @@
- <!--后退按钮-->
-<cover-view 
-    bindtap="backBtn_callback"   
-    style="position:absolute;margin-left:10px;margin-top:{{menuButtonTop}}px;">
+<!--后退按钮-->
+<cover-view bindtap="backBtn_callback" style="position:absolute;margin-left:10px;margin-top:{{menuButtonTop}}px;">
     <!--后退按钮图标-->
-    <cover-image 
-        style="width:{{menuButtonHeight}}px;height:{{menuButtonHeight}}px;" 
-        src="/assets/back.png">
+    <cover-image style="width:{{menuButtonHeight}}px;height:{{menuButtonHeight}}px;" src="/assets/back.png">
     </cover-image>
 </cover-view>
 
-<canvas
-        id="canvas1"
-        class="canvas1"
-        type="webgl"
-        disable-scroll = "true"
-        bindtouchend="bindtouchend_callback">
-        <cover-view class="cover-view">
-            <cover-view>测量结果：{{measureResult}}厘米</cover-view>
-        </cover-view>         
-</canvas>
+<canvas id="canvas1" class="canvas1" type="webgl" disable-scroll="true">
+    <cover-view class="cover-view">
+        <cover-view>测量结果：{{measureResult}}厘米</cover-view>
+    </cover-view>
 
+    <cover-view catch:tap="bindtouchend_callback" class="add1">
+        开始测量
+    </cover-view>
+
+    <!-- 加载饮料柜按钮 -->
+    <cover-view catch:tap="handleLoadDrinkCabinet" class="add2">
+        加载饮料柜
+    </cover-view>
+</canvas>

@@ -4,7 +4,7 @@ const { createScopedThreejs } = require('threejs-miniprogram');
 const { registerGLTFLoader } = require('../../utils/gltf-loader.js');
 // 相机每帧图像作为threejs场景的背景图
 const webglBusiness = require('./webglBusiness.js')
-// 绘制线条
+// 绘制线条的工具
 const { TubePainter } = require('./tubePainter.js')
 // 近截面
 const NEAR = 0.001
@@ -37,6 +37,10 @@ var devicePixelRatio;
 const modelScale = 0.1;
 // 保存绘制的点模型（起点/终点的圆柱），用于后续清除
 var pointModels = [];
+
+// 新增：饮料柜模型相关变量
+var drinkCabinetModel = null; // 存储饮料柜模型，用于销毁和更新
+const CABINET_SCALE = 0.5; // 饮料柜模型缩放（适配AR坐标系）
 
 // 修改：创建AR的坐标系
 function initWorldTrack(model) {
@@ -80,7 +84,7 @@ function initWorldTrack(model) {
 }
 
 // 加载3D模型
-function loadModel(modelUrl, callback) {
+function loadModelGLB(modelUrl, callback) {
 
     var loader = new THREE.GLTFLoader();
     wx.showLoading({
@@ -88,7 +92,7 @@ function loadModel(modelUrl, callback) {
     });
     loader.load(modelUrl,
         function (gltf) {
-            console.log('loadModel', 'success');
+            console.log('loadModelGLB', 'success');
             wx.hideLoading();
             var model = gltf.scene;
             model.scale.set(modelScale, modelScale, modelScale)
@@ -101,7 +105,7 @@ function loadModel(modelUrl, callback) {
         },
         null,
         function (error) {
-            console.log('loadModel', error);
+            console.log('loadModelGLB', error);
             wx.hideLoading();
             wx.showToast({
                 title: '模型加载失败.',
@@ -109,6 +113,81 @@ function loadModel(modelUrl, callback) {
                 duration: 3000,
             });
         });
+}
+
+// 新增：判断是否绘制了测距线条
+function hasRulerLine() {
+    // 条件：1. 有起点+终点（pointModels长度为2） 2. 测量已完成（isStartPaint为false） 3. 有lastPoint
+    return pointModels.length === 2 && !isStartPaint && lastPoint !== null;
+}
+
+// 新增：加载并放置饮料柜模型
+function loadAndPlaceDrinkCabinet(cabinetModelUrl) {
+    // 1. 判断是否有测距线条，无则提示
+    if (!hasRulerLine()) {
+        wx.showToast({
+            title: '请先绘制测距线条',
+            icon: 'none',
+            duration: 2000
+        });
+        return;
+    }
+
+    // 2. 销毁旧的饮料柜模型（避免重复加载）
+    if (drinkCabinetModel) {
+        scene.remove(drinkCabinetModel);
+        drinkCabinetModel.geometry?.dispose();
+        drinkCabinetModel.material?.dispose();
+        drinkCabinetModel = null;
+    }
+
+    // 3. 加载饮料柜模型
+    loadModelGLB(cabinetModelUrl, function (model) {
+        // 适配饮料柜缩放（覆盖原有modelScale）
+        model.scale.set(CABINET_SCALE, CABINET_SCALE, CABINET_SCALE);
+        
+        // 4. 获取测距线条的起点、终点
+        const startPoint = pointModels[0].position; // 绿色起点
+        const endPoint = pointModels[1].position;   // 红色终点
+
+        // 5. 计算线条中点（模型放置位置）
+        const centerPoint = new THREE.Vector3();
+        centerPoint.lerpVectors(startPoint, endPoint, 0.5); // 线性插值取中点
+
+        // 6. 计算线条方向，让模型正面与线条平行
+        const lineDirection = new THREE.Vector3();
+        lineDirection.subVectors(endPoint, startPoint).normalize(); // 线条方向向量
+        
+        // ========== 新增：计算线条的垂直方向（指向线条后方） ==========
+        // 顺时针旋转90度，得到垂直于线条且指向后方的向量（保证模型在“线条正后方”）
+        const backDirection = new THREE.Vector3(-lineDirection.z, 0, lineDirection.x).normalize().multiplyScalar(-1);
+        // const backDirection = new THREE.Vector3(0, 0, 0).normalize();
+
+        // ========== 新增：计算模型包围盒（获取实际尺寸，避免偏移过大/过小） ==========
+        const box = new THREE.Box3().setFromObject(model); // 模型包围盒
+        const boxSize = new THREE.Vector3();
+        box.getSize(boxSize); // 获取模型尺寸：x=宽，y=高，z=深
+        // 模型深度（沿backDirection方向的尺寸），取一半作为偏移量（让模型正面紧贴线条）
+        const offsetDistance = boxSize.z / 2; 
+
+        // ========== 调整位置：线条中点 + 后方垂直方向偏移 ==========
+        // 最终位置 = 线条中点 + 后方方向 * 偏移距离（保证在线条正后方、水平居中）
+        const finalPosition = centerPoint.clone().add(backDirection.multiplyScalar(offsetDistance));
+
+        // 7. 设置模型位置和旋转（紧贴线条、水平居中、平行）
+        model.position.copy(finalPosition); // 改用调整后的最终位置
+        model.rotation.copy(new THREE.Euler(0, Math.atan2(lineDirection.x, lineDirection.z), 0)); // 保持正面与线条平行
+
+        // 8. 添加到场景并存储
+        scene.add(model);
+        drinkCabinetModel = model;
+
+        wx.showToast({
+            title: '饮料柜模型加载完成',
+            icon: 'success',
+            duration: 2000
+        });
+    });
 }
 
 // 更新光标模型的位置
@@ -306,6 +385,14 @@ function clearPaint() {
         pointModels = []; // 清空数组
     }
 
+    // 新增：清除线条时销毁饮料柜模型
+    if (drinkCabinetModel) {
+        scene.remove(drinkCabinetModel);
+        drinkCabinetModel.geometry?.dispose();
+        drinkCabinetModel.material?.dispose();
+        drinkCabinetModel = null;
+    }
+
     // 3. 重置绘制状态
     lastPoint = null;
 }
@@ -412,11 +499,18 @@ function dispose() {
         lastPoint = null
     }
 
+    // 新增：销毁饮料柜模型
+    if (drinkCabinetModel) {
+        drinkCabinetModel.geometry?.dispose();
+        drinkCabinetModel.material?.dispose();
+        drinkCabinetModel = null;
+    }
+
     webglBusiness.dispose()
 }
 
 module.exports = {
-    loadModel,
+    loadModelGLB,
     render,
     initWorldTrack,
     initEnvironment,
@@ -426,4 +520,6 @@ module.exports = {
     setRuler,
     dispose,
     clearPaint,
+    hasRulerLine, // 新增：判断是否有测距线条
+    loadAndPlaceDrinkCabinet // 新增：加载并放置饮料柜
 }

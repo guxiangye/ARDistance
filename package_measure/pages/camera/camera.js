@@ -3,6 +3,10 @@ const cameraBusiness = require('../../utils/cameraBusiness.js')
 const canvasId = 'canvas1';
 // 光标模型
 const reticleUrl = 'https://m.sanyue.red/demo/gltf/reticle.glb';
+// 饮料柜模型URL
+// const drinkCabinetUrl = 'https://m.sanyue.red/demo/gltf/reticle.glb'; 
+const drinkCabinetUrl = '/assets/model/display_case_for_groceries.glb'; 
+// const drinkCabinetUrl = 'https://m.sanyue.red/demo/gltf/robot.glb';
 
 Page({
   data: {
@@ -29,7 +33,7 @@ Page({
         // 启动AR会话
         cameraBusiness.initEnvironment(canvas)
         // 加载3D模型
-        cameraBusiness.loadModel(reticleUrl, function (model) {
+        cameraBusiness.loadModelGLB(reticleUrl, function (model) {
           // 创建AR的坐标系
           cameraBusiness.initWorldTrack(model)
         })
@@ -53,5 +57,10 @@ Page({
   // 后退按钮的点击事件
   backBtn_callback() {
     wx.navigateBack()
+  },
+  // 新增：加载饮料柜模型的按钮点击事件
+  handleLoadDrinkCabinet() {
+    // 调用cameraBusiness的方法加载饮料柜
+    cameraBusiness.loadAndPlaceDrinkCabinet(drinkCabinetUrl);
   },
 });
