@@ -5,7 +5,7 @@ const canvasId = 'canvas1';
 const reticleUrl = 'https://m.sanyue.red/demo/gltf/reticle.glb';
 // 饮料柜模型URL
 // const drinkCabinetUrl = 'https://m.sanyue.red/demo/gltf/reticle.glb'; 
-const drinkCabinetUrl = '/assets/model/display_case_for_groceries.glb'; 
+const drinkCabinetUrl = '/assets/model/beverages_refrigerator.glb'; 
 // const drinkCabinetUrl = 'https://m.sanyue.red/demo/gltf/robot.glb';
 
 Page({
@@ -62,5 +62,10 @@ Page({
   handleLoadDrinkCabinet() {
     // 调用cameraBusiness的方法加载饮料柜
     cameraBusiness.loadAndPlaceDrinkCabinet(drinkCabinetUrl);
+  },
+  // 新增：加载饮料柜模型的按钮点击事件
+  add2DImageToRectangle() {
+    // 调用cameraBusiness的方法加载饮料柜
+    cameraBusiness.add2DImageToRectangle('https://pic.rmb.bdstatic.com/bjh/news/3fe6db1a8d291be39192f9a06c74ce99.png', 0.2, 0.2);
   },
 });

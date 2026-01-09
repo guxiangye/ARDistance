@@ -40,3 +40,15 @@
     font-size:24rpx;
 }
 
+.add3 {
+    position:absolute;
+    right:40rpx;
+    bottom: 108px;
+    z-index:999;
+    background:rgba(0,128,255,0.8);
+    color:white;
+    padding:8rpx 20rpx;
+    border-radius:8rpx;
+    font-size:24rpx;
+}
+

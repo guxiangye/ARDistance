@@ -3,6 +3,8 @@
     <!--后退按钮图标-->
     <cover-image style="width:{{menuButtonHeight}}px;height:{{menuButtonHeight}}px;" src="/assets/back.png">
     </cover-image>
+    <cover-image style="width:{{menuButtonHeight}}px;height:{{menuButtonHeight}}px;" src="https://pic.rmb.bdstatic.com/bjh/news/3fe6db1a8d291be39192f9a06c74ce99.png">
+    </cover-image>
 </cover-view>
 
 <canvas id="canvas1" class="canvas1" type="webgl" disable-scroll="true">
@@ -17,5 +19,10 @@
     <!-- 加载饮料柜按钮 -->
     <cover-view catch:tap="handleLoadDrinkCabinet" class="add2">
         加载饮料柜
+    </cover-view>
+
+    <!-- 加载饮料柜按钮 -->
+    <cover-view catch:tap="add2DImageToRectangle" class="add3">
+        加载图片
     </cover-view>
 </canvas>

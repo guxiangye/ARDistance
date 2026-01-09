@@ -35,12 +35,15 @@ var lastPoint;
 var devicePixelRatio;
 // 光标模型的默认缩放大小
 const modelScale = 0.1;
-// 保存绘制的点模型（起点/终点的圆柱），用于后续清除
+// 保存绘制的点模型（起点/终点的圆柱）
 var pointModels = [];
 
 // 新增：饮料柜模型相关变量
 var drinkCabinetModel = null; // 存储饮料柜模型，用于销毁和更新
 const CABINET_SCALE = 0.5; // 饮料柜模型缩放（适配AR坐标系）
+
+// 新增：存储2D图片Plane对象（方便销毁）
+var imagePlane = null;
 
 // 修改：创建AR的坐标系
 function initWorldTrack(model) {
@@ -60,7 +63,7 @@ function initWorldTrack(model) {
         if (!reticle) {
             if (anchors && anchors.length > 0) {
                 const anchor = anchors[0]
-                
+
                 model.matrixAutoUpdate = true
                 // 将hitTest返回的transform，变换到3D模型的姿态。
                 model.matrix.fromArray(anchor.transform)
@@ -145,7 +148,7 @@ function loadAndPlaceDrinkCabinet(cabinetModelUrl) {
     loadModelGLB(cabinetModelUrl, function (model) {
         // 适配饮料柜缩放（覆盖原有modelScale）
         model.scale.set(CABINET_SCALE, CABINET_SCALE, CABINET_SCALE);
-        
+
         // 4. 获取测距线条的起点、终点
         const startPoint = pointModels[0].position; // 绿色起点
         const endPoint = pointModels[1].position;   // 红色终点
@@ -157,7 +160,7 @@ function loadAndPlaceDrinkCabinet(cabinetModelUrl) {
         // 6. 计算线条方向，让模型正面与线条平行
         const lineDirection = new THREE.Vector3();
         lineDirection.subVectors(endPoint, startPoint).normalize(); // 线条方向向量
-        
+
         // ========== 新增：计算线条的垂直方向（指向线条后方） ==========
         // 顺时针旋转90度，得到垂直于线条且指向后方的向量（保证模型在“线条正后方”）
         const backDirection = new THREE.Vector3(-lineDirection.z, 0, lineDirection.x).normalize().multiplyScalar(-1);
@@ -168,7 +171,7 @@ function loadAndPlaceDrinkCabinet(cabinetModelUrl) {
         const boxSize = new THREE.Vector3();
         box.getSize(boxSize); // 获取模型尺寸：x=宽，y=高，z=深
         // 模型深度（沿backDirection方向的尺寸），取一半作为偏移量（让模型正面紧贴线条）
-        const offsetDistance = boxSize.z / 2; 
+        const offsetDistance = boxSize.z / 2;
 
         // ========== 调整位置：线条中点 + 后方垂直方向偏移 ==========
         // 最终位置 = 线条中点 + 后方方向 * 偏移距离（保证在线条正后方、水平居中）
@@ -385,6 +388,14 @@ function clearPaint() {
         pointModels = []; // 清空数组
     }
 
+    // 新增：销毁2D图片Plane
+    if (imagePlane) {
+        scene.remove(imagePlane);
+        imagePlane.geometry?.dispose();
+        imagePlane.material?.dispose();
+        imagePlane = null;
+    }
+
     // 新增：清除线条时销毁饮料柜模型
     if (drinkCabinetModel) {
         scene.remove(drinkCabinetModel);
@@ -495,6 +506,12 @@ function dispose() {
     if (painter) {
         painter = null
     }
+    // 销毁图片Plane
+    if (imagePlane) {
+        imagePlane.geometry?.dispose();
+        imagePlane.material?.dispose();
+        imagePlane = null;
+    }
     if (lastPoint) {
         lastPoint = null
     }
@@ -509,6 +526,162 @@ function dispose() {
     webglBusiness.dispose()
 }
 
+function loadImageUrl(url, imgWidth, imgHeight) {
+    return new Promise((resolve, reject) => {
+      wx.downloadFile({
+        url,
+        success(downloadRes) {
+          console.log('[loadImageUrl] downloadFile res:', downloadRes);
+          if (downloadRes.statusCode !== 200) {
+            reject(new Error('downloadFile statusCode=' + downloadRes.statusCode));
+            return;
+          }
+          const tempPath = downloadRes.tempFilePath;
+          // 读取文件为 base64
+          const fs = wx.getFileSystemManager();
+          fs.readFile({
+            filePath: tempPath,
+            encoding: 'base64',
+            success(readRes) {
+              try {
+                // 尝试推断 mime 类型（若不能准确识别可按实际情况改）
+                let mime = 'image/png';
+                const lower = url.toLowerCase();
+                if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) mime = 'image/jpeg';
+                else if (lower.endsWith('.gif')) mime = 'image/gif';
+                else if (lower.endsWith('.webp')) mime = 'image/webp';
+  
+                const dataUrl = `data:${mime};base64,${readRes.data}`;
+                // 确保 THREE.TextureLoader 可用
+                if (!THREE.TextureLoader) {
+                  reject(new Error('THREE.TextureLoader is not available in this build of three.'));
+                  return;
+                }
+  
+                const loader = new THREE.TextureLoader();
+                // loader 在小程序里依赖 adapter 支持 dataURL -> image 解码
+                loader.load(
+                  dataUrl,
+                  (texture) => {
+                    // 常用兼容设置
+                    texture.flipY = false; // 根据适配层/渲染器尝试 true/false
+                    texture.wrapS = THREE.ClampToEdgeWrapping;
+                    texture.wrapT = THREE.ClampToEdgeWrapping;
+                    texture.magFilter = THREE.LinearFilter;
+                    texture.minFilter = THREE.LinearFilter;
+                    texture.generateMipmaps = false;
+                    texture.needsUpdate = true;
+  
+                    // 尝试获取宽高（TextureLoader 创建的 texture.image 里应有实际像素尺寸）
+                    const iw = (texture.image && texture.image.width) || imgWidth || 0;
+                    const ih = (texture.image && texture.image.height) || imgHeight || 0;
+                    console.log('[loadImageUrl] texture loaded, size:', iw, ih);
+  
+                    resolve(texture);
+                  },
+                  // onProgress (某些环境可能不会被调用)
+                  undefined,
+                  (err) => {
+                    console.error('[loadImageUrl] TextureLoader failed:', err);
+                    reject(err);
+                  }
+                );
+              } catch (e) {
+                console.error('[loadImageUrl] readFile -> processing error', e);
+                reject(e);
+              }
+            },
+            fail(err) {
+              console.error('[loadImageUrl] readFile failed:', err);
+              reject(err);
+            }
+          });
+        },
+        fail(err) {
+          console.error('[loadImageUrl] downloadFile failed:', err);
+          reject(err);
+        }
+      });
+    });
+  }
+
+// 新增：在测量的长方形中添加居中的2D图片（精准对齐宽高线条）
+function add2DImageToRectangle(imageUrl, imgWidth, imgHeight) {
+    // 1. 校验前置条件：必须先完成测距线条绘制
+    if (!hasRulerLine()) {
+        wx.showToast({
+            title: '请先绘制测距线条',
+            icon: 'none',
+            duration: 2000
+        });
+        return;
+    }
+
+    // 2. 销毁旧的图片Plane（避免重复添加）
+    if (imagePlane) {
+        scene.remove(imagePlane);
+        imagePlane.geometry?.dispose();
+        imagePlane.material?.dispose();
+        imagePlane = null;
+    }
+
+    // 3. 获取测距线条的起点/终点，计算核心参数
+    const startPoint = pointModels[0].position; // 线条起点
+    const endPoint = pointModels[1].position;   // 线条终点
+    // 计算线条中心点（与图片中心点重合）
+    const centerPoint = new THREE.Vector3();
+    centerPoint.lerpVectors(startPoint, endPoint, 0.5);
+    // 计算线条方向（用于图片底部平行线条）
+    const lineDirection = new THREE.Vector3();
+    lineDirection.subVectors(endPoint, startPoint).normalize();
+
+    loadImageUrl(imageUrl).then((texture) => {
+        // 5. 创建Plane几何体（按传入的实际宽高，单位：米）
+        const geometry = new THREE.PlaneGeometry(imgWidth, imgHeight);
+        // 6. 材质设置（支持透明、双面可见）
+        const material = new THREE.MeshBasicMaterial({
+            map: texture,
+            transparent: true,
+            side: THREE.DoubleSide
+        });
+        // 强制更新材质和贴图
+        // material.map = texture;
+        // material.needsUpdate = true;
+        // texture.needsUpdate = true;
+        // 7. 创建图片Mesh对象
+        imagePlane = new THREE.Mesh(geometry, material);
+
+        // ========== 核心：图片位置/旋转设置（贴合需求） ==========
+        // ① 中心点与线条中心点完全重合
+        imagePlane.position.copy(centerPoint);
+        // ② 图片底部与线条平行+重合：旋转y轴对齐线条方向
+        // imagePlane.rotation.y = Math.atan2(lineDirection.x, lineDirection.z);
+        imagePlane.rotation.y = Math.atan2(lineDirection.z, -lineDirection.x);
+
+        // ③ 图片垂直于地面：旋转x轴90度（Plane默认水平，旋转后垂直）
+        // imagePlane.rotation.x = Math.PI / 2;
+        // ④ 调整图片位置，让底部与线条完全重合（Plane锚点是中心，需下移半个高度）
+        // imagePlane.position.y += imgHeight / 2; // 垂直地面方向，下移半个高度=底部对齐线条
+
+        // 8. 添加到场景
+        scene.add(imagePlane);
+
+        wx.showToast({
+            title: '图片放置完成',
+            icon: 'success',
+            duration: 2000
+        });
+    }).catch((err) => {
+        console.error('加载失败:', err);
+        wx.hideLoading();
+        wx.showToast({
+            title: '图片加载失败',
+            icon: 'none',
+            duration: 3000
+        });
+    });
+}
+
 module.exports = {
     loadModelGLB,
     render,
@@ -521,5 +694,6 @@ module.exports = {
     dispose,
     clearPaint,
     hasRulerLine, // 新增：判断是否有测距线条
-    loadAndPlaceDrinkCabinet // 新增：加载并放置饮料柜
+    loadAndPlaceDrinkCabinet, // 新增：加载并放置饮料柜
+    add2DImageToRectangle // 新增：添加2D图片到测量的长方形中
 }

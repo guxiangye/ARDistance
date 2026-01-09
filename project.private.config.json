@@ -1,5 +1,5 @@
 {
-  "libVersion": "3.13.1",
+  "libVersion": "3.13.0",
   "projectname": "WeChat-AR-AI",
   "condition": {},
   "setting": {
@@ -18,7 +18,7 @@
     "compileHotReLoad": true,
     "checkInvalidKey": true,
     "ignoreDevUnusedFiles": true,
-    "bigPackageSizeSupport": false,
+    "bigPackageSizeSupport": true,
     "useIsolateContext": false
   }
 }
