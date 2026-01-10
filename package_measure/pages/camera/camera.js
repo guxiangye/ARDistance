@@ -10,7 +10,9 @@ const drinkCabinetUrl = '/assets/model/beverages_refrigerator.glb';
 
 Page({
   data: {
-    measureResult: 0,
+    measureResultLength: 0,
+    measureResultWidth: 0,
+    measureResultHeight: 0,
   },
   onReady() {
     console.log('onReady')
@@ -44,13 +46,33 @@ Page({
     // 将对象回收
     cameraBusiness.dispose()
   },
-  bindtouchend_callback(event) {
+  bindtouchend_callback1(event) {
     var _that = this;
-    console.log('bindtouchend_callback')
+    console.log('bindtouchend_callback1-length')
     // 根据点击光标的位置，绘制线条。
-    cameraBusiness.setRuler(function (distance) {
+    cameraBusiness.setRulerByType('length', function (distance) {
       _that.setData({ 
-        measureResult: distance,
+        measureResultLength: distance,
+      })
+    })
+  },
+  bindtouchend_callback2(event) {
+    var _that = this;
+    console.log('bindtouchend_callback2-width')
+    // 根据点击光标的位置，绘制线条。
+    cameraBusiness.setRulerByType('width', function (distance) {
+      _that.setData({ 
+        measureResultWidth: distance,
+      })
+    })
+  },
+  bindtouchend_callback3(event) {
+    var _that = this;
+    console.log('bindtouchend_callback3-height')
+    // 根据点击光标的位置，绘制线条。
+    cameraBusiness.setRulerByType('height', function (distance) {
+      _that.setData({ 
+        measureResultHeight: distance,
       })
     })
   },
@@ -67,5 +89,9 @@ Page({
   add2DImageToRectangle() {
     // 调用cameraBusiness的方法加载饮料柜
     cameraBusiness.add2DImageToRectangle('https://a2-sfa.oss-cn-shanghai.aliyuncs.com/img/3.jpg', 0.5, 0.5);
+  },
+  // 设置测量原点
+  setMeasurementOriginFromReticle() {
+    cameraBusiness.setMeasurementOriginFromReticle();
   },
 });

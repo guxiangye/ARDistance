@@ -7,20 +7,29 @@
 
 <canvas id="canvas1" class="canvas1" type="webgl" disable-scroll="true">
     <cover-view class="cover-view">
-        <cover-view>测量结果：{{measureResult}}厘米</cover-view>
+        <cover-view>测量结果</cover-view>
+        <cover-view>长：{{measureResultLength}}厘米</cover-view>
+        <cover-view>宽：{{measureResultWidth}}厘米</cover-view>
+        <cover-view>高：{{measureResultHeight}}厘米</cover-view>
     </cover-view>
 
-    <cover-view catch:tap="bindtouchend_callback" class="add1">
-        开始测量
+    <cover-view catch:tap="setMeasurementOriginFromReticle" class="add1">
+        放置起点
     </cover-view>
 
-    <!-- 加载饮料柜按钮 -->
-    <cover-view catch:tap="handleLoadDrinkCabinet" class="add2">
-        加载饮料柜
+    <cover-view class="add2">
+        <cover-view class="btn" catch:tap="bindtouchend_callback1">测量1</cover-view>
+        <cover-view class="btn" catch:tap="bindtouchend_callback2">测量2</cover-view>
+        <cover-view class="btn" catch:tap="bindtouchend_callback3">测量3</cover-view>
     </cover-view>
 
     <!-- 加载饮料柜按钮 -->
     <cover-view catch:tap="add2DImageToRectangle" class="add3">
         加载图片
+    </cover-view>
+
+    <!-- 加载饮料柜按钮 -->
+    <cover-view catch:tap="handleLoadDrinkCabinet" class="add4">
+        加载饮料柜
     </cover-view>
 </canvas>

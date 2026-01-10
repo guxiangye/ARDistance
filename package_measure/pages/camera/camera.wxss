@@ -9,8 +9,8 @@
     background:rgba(0,0,0,0.5);
     padding:15px;
     position:absolute;
-    text-align:center;
-    width:50%;
+    text-align:left;
+    width: 30%;
     margin-left:-25%;
     left:30%;
     bottom:50px;
@@ -31,19 +31,28 @@
 .add2 {
     position:absolute;
     right:40rpx;
-    bottom: 78px;
+    bottom: 85px;
     z-index:999;
-    background:rgba(0,128,255,0.8);
     color:white;
-    padding:8rpx 20rpx;
-    border-radius:8rpx;
     font-size:24rpx;
+    display: flex;
+    align-items: center;
+    gap: 100rpx;
+}
+
+.add2 .btn {
+    margin-left: 10rpx;
+    width: 80rpx;
+    text-align: center;
+    background:rgba(0,128,255,0.8);
+    padding: 8rpx 16rpx;
+    border-radius:8rpx;
 }
 
 .add3 {
     position:absolute;
     right:40rpx;
-    bottom: 108px;
+    bottom: 120px;
     z-index:999;
     background:rgba(0,128,255,0.8);
     color:white;
@@ -52,3 +61,14 @@
     font-size:24rpx;
 }
 
+.add4 {
+    position:absolute;
+    right:40rpx;
+    bottom: 155px;
+    z-index:999;
+    background:rgba(0,128,255,0.8);
+    color:white;
+    padding:8rpx 20rpx;
+    border-radius:8rpx;
+    font-size:24rpx;
+}

@@ -38,12 +38,21 @@ const modelScale = 0.1;
 // 保存绘制的点模型（起点/终点的圆柱）
 var pointModels = [];
 
-// 新增：饮料柜模型相关变量
+// 饮料柜模型相关变量
 var drinkCabinetModel = null; // 存储饮料柜模型，用于销毁和更新
 const CABINET_SCALE = 0.5; // 饮料柜模型缩放（适配AR坐标系）
 
-// 新增：存储2D图片Plane对象（方便销毁）
+// 存储2D图片Plane对象（方便销毁）
 var imagePlane = null;
+var measurementOriginMarker = null;
+
+// 测量原点与各轴测量端点（length/width/height）
+var measurementOrigin = null; // THREE.Vector3
+var measuredEndpoints = {
+    length: null, // endpoint for length (varying x)
+    width: null,  // endpoint for width (varying z)
+    height: null  // endpoint for height (varying y)
+};
 
 // 修改：创建AR的坐标系
 function initWorldTrack(model) {
@@ -118,79 +127,9 @@ function loadModelGLB(modelUrl, callback) {
         });
 }
 
-// 新增：判断是否绘制了测距线条
+// 判断是否绘制了测距线条
 function hasRulerLine() {
-    // 条件：1. 有起点+终点（pointModels长度为2） 2. 测量已完成（isStartPaint为false） 3. 有lastPoint
-    return pointModels.length === 2 && !isStartPaint && lastPoint !== null;
-}
-
-// 新增：加载并放置饮料柜模型
-function loadAndPlaceDrinkCabinet(cabinetModelUrl) {
-    // 1. 判断是否有测距线条，无则提示
-    if (!hasRulerLine()) {
-        wx.showToast({
-            title: '请先绘制测距线条',
-            icon: 'none',
-            duration: 2000
-        });
-        return;
-    }
-
-    // 2. 销毁旧的饮料柜模型（避免重复加载）
-    if (drinkCabinetModel) {
-        scene.remove(drinkCabinetModel);
-        drinkCabinetModel.geometry?.dispose();
-        drinkCabinetModel.material?.dispose();
-        drinkCabinetModel = null;
-    }
-
-    // 3. 加载饮料柜模型
-    loadModelGLB(cabinetModelUrl, function (model) {
-        // 适配饮料柜缩放（覆盖原有modelScale）
-        model.scale.set(CABINET_SCALE, CABINET_SCALE, CABINET_SCALE);
-
-        // 4. 获取测距线条的起点、终点
-        const startPoint = pointModels[0].position; // 绿色起点
-        const endPoint = pointModels[1].position;   // 红色终点
-
-        // 5. 计算线条中点（模型放置位置）
-        const centerPoint = new THREE.Vector3();
-        centerPoint.lerpVectors(startPoint, endPoint, 0.5); // 线性插值取中点
-
-        // 6. 计算线条方向，让模型正面与线条平行
-        const lineDirection = new THREE.Vector3();
-        lineDirection.subVectors(endPoint, startPoint).normalize(); // 线条方向向量
-
-        // ========== 新增：计算线条的垂直方向（指向线条后方） ==========
-        // 顺时针旋转90度，得到垂直于线条且指向后方的向量（保证模型在“线条正后方”）
-        const backDirection = new THREE.Vector3(-lineDirection.z, 0, lineDirection.x).normalize().multiplyScalar(-1);
-        // const backDirection = new THREE.Vector3(0, 0, 0).normalize();
-
-        // ========== 新增：计算模型包围盒（获取实际尺寸，避免偏移过大/过小） ==========
-        const box = new THREE.Box3().setFromObject(model); // 模型包围盒
-        const boxSize = new THREE.Vector3();
-        box.getSize(boxSize); // 获取模型尺寸：x=宽，y=高，z=深
-        // 模型深度（沿backDirection方向的尺寸），取一半作为偏移量（让模型正面紧贴线条）
-        const offsetDistance = boxSize.z / 2;
-
-        // ========== 调整位置：线条中点 + 后方垂直方向偏移 ==========
-        // 最终位置 = 线条中点 + 后方方向 * 偏移距离（保证在线条正后方、水平居中）
-        const finalPosition = centerPoint.clone().add(backDirection.multiplyScalar(offsetDistance));
-
-        // 7. 设置模型位置和旋转（紧贴线条、水平居中、平行）
-        model.position.copy(finalPosition); // 改用调整后的最终位置
-        model.rotation.copy(new THREE.Euler(0, Math.atan2(lineDirection.x, lineDirection.z), 0)); // 保持正面与线条平行
-
-        // 8. 添加到场景并存储
-        scene.add(model);
-        drinkCabinetModel = model;
-
-        wx.showToast({
-            title: '饮料柜模型加载完成',
-            icon: 'success',
-            duration: 2000
-        });
-    });
+    return measuredEndpoints.length !== null && measuredEndpoints.height !== null && measuredEndpoints.width !== null;
 }
 
 // 更新光标模型的位置
@@ -367,7 +306,7 @@ function addPoint(color) {
     pointModels.push(cylinder);
 }
 
-// 新增：清除所有绘制的线条和点模型
+// 清除所有绘制的线条和点模型
 function clearPaint() {
     // 1. 清空线条（重置painter的路径）
     if (painter) {
@@ -388,7 +327,7 @@ function clearPaint() {
         pointModels = []; // 清空数组
     }
 
-    // 新增：销毁2D图片Plane
+    // 销毁2D图片Plane
     if (imagePlane) {
         scene.remove(imagePlane);
         imagePlane.geometry?.dispose();
@@ -396,12 +335,20 @@ function clearPaint() {
         imagePlane = null;
     }
 
-    // 新增：清除线条时销毁饮料柜模型
+    // 清除线条时销毁饮料柜模型
     if (drinkCabinetModel) {
         scene.remove(drinkCabinetModel);
         drinkCabinetModel.geometry?.dispose();
         drinkCabinetModel.material?.dispose();
         drinkCabinetModel = null;
+    }
+
+    // 清空测量数据
+    if (measurementOrigin) {
+        measuredEndpoints.length = null;
+        measuredEndpoints.width = null;
+        measuredEndpoints.height = null;
+        measurementOrigin = null;
     }
 
     // 3. 重置绘制状态
@@ -516,7 +463,7 @@ function dispose() {
         lastPoint = null
     }
 
-    // 新增：销毁饮料柜模型
+    // 销毁饮料柜模型
     if (drinkCabinetModel) {
         drinkCabinetModel.geometry?.dispose();
         drinkCabinetModel.material?.dispose();
@@ -524,6 +471,154 @@ function dispose() {
     }
 
     webglBusiness.dispose()
+}
+
+// 在任意位置创建一个小圆柱标记点，并加入 pointModels（会先清除旧点）
+function _clearPointModels() {
+    if (pointModels && pointModels.length > 0) {
+        pointModels.forEach(pt => {
+            try { scene.remove(pt); } catch (e) {}
+            try { pt.geometry?.dispose(); } catch (e) {}
+            try { pt.material?.dispose(); } catch (e) {}
+        });
+    }
+    pointModels = [];
+}
+
+function _createPointMarker(position, color = 0xff0000) {
+    const geometry = new THREE.CylinderGeometry(0.003, 0.003, 0.003, 16);
+    const material = new THREE.MeshBasicMaterial({ color: color });
+    const cylinder = new THREE.Mesh(geometry, material);
+    cylinder.position.copy(position);
+    scene.add(cylinder);
+    pointModels.push(cylinder);
+}
+
+// Helper: 重绘所有已测轴（基于 measurementOrigin 与 measuredEndpoints）
+// 会清空 painter 路径并根据 measuredEndpoints 逐条绘制
+function _rebuildMeasuredLines() {
+    if (!measurementOrigin) return;
+    // 清空 painter 路径
+    painter.clear();
+    // 绘制每个已经测量的轴
+    const axes = ['length', 'width', 'height'];
+    axes.forEach(axis => {
+        const ep = measuredEndpoints[axis];
+        if (ep) {
+            painter.moveTo(measurementOrigin);
+            painter.lineTo(ep);
+        }
+    });
+    painter.update();
+
+    // 重建标记点： origin + endpoints
+    _clearPointModels();
+    _createPointMarker(measurementOrigin, 0x66cc00); // origin green
+    if (measuredEndpoints.length) _createPointMarker(measuredEndpoints.length, 0xff3300); // length red
+    if (measuredEndpoints.width) _createPointMarker(measuredEndpoints.width, 0x0066ff); // width blue
+    if (measuredEndpoints.height) _createPointMarker(measuredEndpoints.height, 0xffcc00); // height yellow
+}
+
+// 程序化测量函数：type = 'length'|'width'|'height'，回调接收 distance(cm)
+function setRulerByType(type, callback) {
+    if (!measurementOrigin) {
+        wx.showToast({ title: '请先设置测量原点', icon: 'none', duration: 2000 });
+        return;
+    }
+    if (!reticle) {
+        wx.showToast({ title: '未找到光标，请先定位光标', icon: 'none', duration: 2000 });
+        return;
+    }
+
+    // 计算端点（将 reticle 投影到相应轴）
+    const origin = measurementOrigin.clone();
+    const rp = reticle.position;
+    let endPoint = origin.clone();
+
+    // length -> 沿 X 方向（变化 x，y 保持 origin.y，z 保持 origin.z）
+    // width  -> 沿 Z 方向（变化 z，x 保持 origin.x，y 保持 origin.y）
+    // height -> 沿 Y 方向（变化 y，x,z 保持 origin.x/origin.z）
+    const t = (type || '').toLowerCase();
+    if (t === 'length' || t === 'l') {
+        endPoint.set(rp.x, origin.y, rp.z);
+        measuredEndpoints.length = endPoint.clone();
+    } else if (t === 'width' || t === 'w') {
+        endPoint.set(rp.x, origin.y, rp.z);
+        measuredEndpoints.width = endPoint.clone();
+    } else if (t === 'height' || t === 'h') {
+        endPoint.set(origin.x, rp.y, origin.z);
+        measuredEndpoints.height = endPoint.clone();
+    } else {
+        wx.showToast({ title: '测量类型错误，请使用 length/width/height', icon: 'none', duration: 2000 });
+        return;
+    }
+
+    // 绘制线条与点
+    painter.moveTo(origin);
+    painter.lineTo(endPoint);
+    painter.update();
+
+    // 重新构建所有已测线（不会移除其它轴的数据）
+    _rebuildMeasuredLines();
+
+    // 计算距离并回调（单位：厘米，保留之前的行为）
+    const distanceMeters = origin.distanceTo(endPoint);
+    const distance = Math.round(distanceMeters * 100);
+    if (callback && typeof callback === 'function') {
+        callback(distance);
+    }
+
+    // 立即渲染一次（AR 主循环也会持续渲染）
+    try { renderer.render(scene, camera); } catch (e) { console.warn('[setRulerByType] render failed', e); }
+}
+
+// 新：设置测量原点（可传 THREE.Vector3 或有 x,y,z 的对象）
+function setMeasurementOrigin(point) {
+    if (measurementOriginMarker) {
+        try { scene.remove(measurementOriginMarker); } catch (e) {}
+        try { measurementOriginMarker.geometry?.dispose(); } catch (e) {}
+        try { measurementOriginMarker.material?.dispose(); } catch (e) {}
+        measurementOriginMarker = null;
+    }
+    clearPaint();
+
+    if (!point) {
+        measurementOrigin = null;
+        return;
+    }
+    if (point.isVector3) {
+        measurementOrigin = point.clone();
+    } else {
+        measurementOrigin = new THREE.Vector3(point.x, point.y, point.z);
+    }
+
+    try {
+        const radius = 0.006; // 6mm radius marker
+        const height = 0.012; // 12mm tall
+        const geo = new THREE.CylinderGeometry(radius, radius, height, 16);
+        const mat = new THREE.MeshBasicMaterial({ color: 0x00ff00 });
+        measurementOriginMarker = new THREE.Mesh(geo, mat);
+        // position marker such that base sits on the ground (optional) by offsetting half height
+        measurementOriginMarker.position.copy(measurementOrigin);
+        // if you'd like the marker base on the plane (y aligned), uncomment:
+        // measurementOriginMarker.position.y = measurementOrigin.y + height / 2;
+        scene.add(measurementOriginMarker);
+    } catch (e) {
+        console.warn('[measurement] failed to create origin marker', e);
+        measurementOriginMarker = null;
+    }
+
+    console.log('[measurement] origin set to', measurementOrigin);
+}
+
+// 新：将测量原点设置为当前 reticle（若可用）
+function setMeasurementOriginFromReticle() {
+    if (!reticle) {
+        wx.showToast({ title: '未找到光标，请先定位光标', icon: 'none' });
+        return;
+    }
+    setMeasurementOrigin(reticle.position);
+    wx.showToast({ title: '测量原点已设置', icon: 'success', duration: 1000 });
 }
 
 function loadImageUrl(url, imgWidth, imgHeight) {
@@ -600,7 +695,7 @@ function loadImageUrl(url, imgWidth, imgHeight) {
     });
 }
 
-// 新增：在测量的长方形中添加居中的2D图片（精准对齐宽高线条）
+// 在测量的长方形中添加居中的2D图片（精准对齐宽高线条）
 function add2DImageToRectangle(imageUrl, imgWidth, imgHeight) {
     // 1. 校验前置条件：必须先完成测距线条绘制
     if (!hasRulerLine()) {
@@ -734,6 +829,75 @@ function add2DImageToRectangle(imageUrl, imgWidth, imgHeight) {
     });
 }
 
+// 加载并放置饮料柜模型
+function loadAndPlaceDrinkCabinet(cabinetModelUrl) {
+    // 1. 判断是否有测距线条，无则提示
+    if (!hasRulerLine()) {
+        wx.showToast({
+            title: '请先绘制测距线条',
+            icon: 'none',
+            duration: 2000
+        });
+        return;
+    }
+
+    // 2. 销毁旧的饮料柜模型（避免重复加载）
+    if (drinkCabinetModel) {
+        scene.remove(drinkCabinetModel);
+        drinkCabinetModel.geometry?.dispose();
+        drinkCabinetModel.material?.dispose();
+        drinkCabinetModel = null;
+    }
+
+    // 3. 加载饮料柜模型
+    loadModelGLB(cabinetModelUrl, function (model) {
+        // 适配饮料柜缩放（覆盖原有modelScale）
+        model.scale.set(CABINET_SCALE, CABINET_SCALE, CABINET_SCALE);
+
+        // 4. 获取测距线条的起点、终点
+        const startPoint = pointModels[0].position; // 绿色起点
+        const endPoint = pointModels[1].position;   // 红色终点
+
+        // 5. 计算线条中点（模型放置位置）
+        const centerPoint = new THREE.Vector3();
+        centerPoint.lerpVectors(startPoint, endPoint, 0.5); // 线性插值取中点
+
+        // 6. 计算线条方向，让模型正面与线条平行
+        const lineDirection = new THREE.Vector3();
+        lineDirection.subVectors(endPoint, startPoint).normalize(); // 线条方向向量
+
+        // ========== 计算线条的垂直方向（指向线条后方） ==========
+        // 顺时针旋转90度，得到垂直于线条且指向后方的向量（保证模型在“线条正后方”）
+        const backDirection = new THREE.Vector3(-lineDirection.z, 0, lineDirection.x).normalize().multiplyScalar(-1);
+        // const backDirection = new THREE.Vector3(0, 0, 0).normalize();
+
+        // ========== 计算模型包围盒（获取实际尺寸，避免偏移过大/过小） ==========
+        const box = new THREE.Box3().setFromObject(model); // 模型包围盒
+        const boxSize = new THREE.Vector3();
+        box.getSize(boxSize); // 获取模型尺寸：x=宽，y=高，z=深
+        // 模型深度（沿backDirection方向的尺寸），取一半作为偏移量（让模型正面紧贴线条）
+        const offsetDistance = boxSize.z / 2;
+
+        // ========== 调整位置：线条中点 + 后方垂直方向偏移 ==========
+        // 最终位置 = 线条中点 + 后方方向 * 偏移距离（保证在线条正后方、水平居中）
+        const finalPosition = centerPoint.clone().add(backDirection.multiplyScalar(offsetDistance));
+
+        // 7. 设置模型位置和旋转（紧贴线条、水平居中、平行）
+        model.position.copy(finalPosition); // 改用调整后的最终位置
+        model.rotation.copy(new THREE.Euler(0, Math.atan2(lineDirection.x, lineDirection.z), 0)); // 保持正面与线条平行
+
+        // 8. 添加到场景并存储
+        scene.add(model);
+        drinkCabinetModel = model;
+
+        wx.showToast({
+            title: '饮料柜模型加载完成',
+            icon: 'success',
+            duration: 2000
+        });
+    });
+}
+
 module.exports = {
     loadModelGLB,
     render,
@@ -743,9 +907,11 @@ module.exports = {
     addModelByReticle,
     setReticle,
     setRuler,
+    setRulerByType,
     dispose,
     clearPaint,
-    hasRulerLine, // 新增：判断是否有测距线条
-    loadAndPlaceDrinkCabinet, // 新增：加载并放置饮料柜
-    add2DImageToRectangle // 新增：添加2D图片到测量的长方形中
+    hasRulerLine, // 判断是否有测距线条
+    loadAndPlaceDrinkCabinet, // 加载并放置饮料柜
+    add2DImageToRectangle, // 添加2D图片到测量的长方形中
+    setMeasurementOriginFromReticle, // 设置测量原点
 }
