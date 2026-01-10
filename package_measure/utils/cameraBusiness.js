@@ -648,20 +648,24 @@ function add2DImageToRectangle(imageUrl, imgWidth, imgHeight) {
         material.map = texture;
         material.needsUpdate = true;
         texture.needsUpdate = true;
-        // 7. 创建图片Mesh对象
+        // 创建图片Mesh对象
         imagePlane = new THREE.Mesh(geometry, material);
 
-        // ========== 核心：图片位置/旋转设置（贴合需求） ==========
+        // ========== 图片位置/旋转设置 ==========
         // ① 中心点与线条中心点完全重合
         imagePlane.position.copy(centerPoint);
-        // ② 图片底部与线条平行+重合：旋转y轴对齐线条方向
-        // imagePlane.rotation.y = Math.atan2(lineDirection.x, lineDirection.z);
+        // ② 使图片与线条平行（绕 Y 轴）
         imagePlane.rotation.y = Math.atan2(lineDirection.z, -lineDirection.x);
 
         // ③ 图片垂直于地面：旋转x轴90度（Plane默认水平，旋转后垂直）
         // imagePlane.rotation.x = Math.PI / 2;
         // ④ 调整图片位置，让底部与线条完全重合（Plane锚点是中心，需下移半个高度）
         // imagePlane.position.y += imgHeight / 2; // 垂直地面方向，下移半个高度=底部对齐线条
+
+        const up = new THREE.Vector3(0, 1, 0).applyQuaternion(imagePlane.quaternion);
+        // 若线条本身有高度偏移（例如线略高于地面），可在这里增加微小偏差 offsetEps
+        const offsetEps = 0.001; // 1mm，可按需调整
+        imagePlane.position.add(up.multiplyScalar(planeH / 2 + offsetEps));
 
         // 8. 添加到场景
         scene.add(imagePlane);
