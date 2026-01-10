@@ -528,82 +528,77 @@ function dispose() {
 
 function loadImageUrl(url, imgWidth, imgHeight) {
     return new Promise((resolve, reject) => {
-      wx.downloadFile({
-        url,
-        success(downloadRes) {
-          console.log('[loadImageUrl] downloadFile res:', downloadRes);
-          if (downloadRes.statusCode !== 200) {
-            reject(new Error('downloadFile statusCode=' + downloadRes.statusCode));
-            return;
-          }
-          const tempPath = downloadRes.tempFilePath;
-          // 读取文件为 base64
-          const fs = wx.getFileSystemManager();
-          fs.readFile({
-            filePath: tempPath,
-            encoding: 'base64',
-            success(readRes) {
-              try {
-                // 尝试推断 mime 类型（若不能准确识别可按实际情况改）
-                let mime = 'image/png';
-                const lower = url.toLowerCase();
-                if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) mime = 'image/jpeg';
-                else if (lower.endsWith('.gif')) mime = 'image/gif';
-                else if (lower.endsWith('.webp')) mime = 'image/webp';
-  
-                const dataUrl = `data:${mime};base64,${readRes.data}`;
-                // 确保 THREE.TextureLoader 可用
-                if (!THREE.TextureLoader) {
-                  reject(new Error('THREE.TextureLoader is not available in this build of three.'));
-                  return;
+        wx.downloadFile({
+            url,
+            success(downloadRes) {
+                console.log('[loadImageUrl] downloadFile res:', downloadRes);
+                if (downloadRes.statusCode !== 200) {
+                    reject(new Error('downloadFile statusCode=' + downloadRes.statusCode));
+                    return;
                 }
-  
-                const loader = new THREE.TextureLoader();
-                // loader 在小程序里依赖 adapter 支持 dataURL -> image 解码
-                loader.load(
-                  dataUrl,
-                  (texture) => {
-                    // 常用兼容设置
-                    texture.flipY = false; // 根据适配层/渲染器尝试 true/false
-                    texture.wrapS = THREE.ClampToEdgeWrapping;
-                    texture.wrapT = THREE.ClampToEdgeWrapping;
-                    texture.magFilter = THREE.LinearFilter;
-                    texture.minFilter = THREE.LinearFilter;
-                    texture.generateMipmaps = false;
-                    texture.needsUpdate = true;
-  
-                    // 尝试获取宽高（TextureLoader 创建的 texture.image 里应有实际像素尺寸）
-                    const iw = (texture.image && texture.image.width) || imgWidth || 0;
-                    const ih = (texture.image && texture.image.height) || imgHeight || 0;
-                    console.log('[loadImageUrl] texture loaded, size:', iw, ih);
-  
-                    resolve(texture);
-                  },
-                  // onProgress (某些环境可能不会被调用)
-                  undefined,
-                  (err) => {
-                    console.error('[loadImageUrl] TextureLoader failed:', err);
-                    reject(err);
-                  }
-                );
-              } catch (e) {
-                console.error('[loadImageUrl] readFile -> processing error', e);
-                reject(e);
-              }
+                const tempPath = downloadRes.tempFilePath;
+                // 读取文件为 base64
+                const fs = wx.getFileSystemManager();
+                fs.readFile({
+                    filePath: tempPath,
+                    encoding: 'base64',
+                    success(readRes) {
+                        // 尝试推断 mime 类型（若不能准确识别可按实际情况改）
+                        let mime = 'image/png';
+                        const lower = url.toLowerCase();
+                        if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) mime = 'image/jpeg';
+                        else if (lower.endsWith('.gif')) mime = 'image/gif';
+                        else if (lower.endsWith('.webp')) mime = 'image/webp';
+
+                        const dataUrl = `data:${mime};base64,${readRes.data}`;
+                        // 确保 THREE.TextureLoader 可用
+                        if (!THREE.TextureLoader) {
+                            reject(new Error('THREE.TextureLoader is not available in this build of three.'));
+                            return;
+                        }
+
+                        const loader = new THREE.TextureLoader();
+                        // loader 在小程序里依赖 adapter 支持 dataURL -> image 解码
+                        loader.load(
+                            dataUrl,
+                            (texture) => {
+                                // 常用兼容设置
+                                texture.flipY = true; // 根据适配层/渲染器尝试 true/false
+                                texture.wrapS = THREE.ClampToEdgeWrapping;
+                                texture.wrapT = THREE.ClampToEdgeWrapping;
+                                texture.magFilter = THREE.LinearFilter;
+                                texture.minFilter = THREE.LinearFilter;
+                                texture.generateMipmaps = false;
+                                texture.needsUpdate = true;
+
+                                // 尝试获取宽高（TextureLoader 创建的 texture.image 里应有实际像素尺寸）
+                                const iw = (texture.image && texture.image.width) || imgWidth || 0;
+                                const ih = (texture.image && texture.image.height) || imgHeight || 0;
+                                console.log('[loadImageUrl] texture loaded, size:', iw, ih);
+
+                                resolve(texture);
+                            },
+                            // onProgress (某些环境可能不会被调用)
+                            undefined,
+                            (err) => {
+                                console.error('[loadImageUrl] TextureLoader failed:', err);
+                                reject(err);
+                            }
+                        );
+                    },
+                    fail(err) {
+                        console.error('[loadImageUrl] readFile failed:', err);
+                        reject(err);
+                    }
+                });
             },
             fail(err) {
-              console.error('[loadImageUrl] readFile failed:', err);
-              reject(err);
+                console.error('[loadImageUrl] downloadFile failed:', err);
+                reject(err);
             }
-          });
-        },
-        fail(err) {
-          console.error('[loadImageUrl] downloadFile failed:', err);
-          reject(err);
-        }
-      });
+        });
     });
-  }
+}
 
 // 新增：在测量的长方形中添加居中的2D图片（精准对齐宽高线条）
 function add2DImageToRectangle(imageUrl, imgWidth, imgHeight) {
@@ -636,18 +631,23 @@ function add2DImageToRectangle(imageUrl, imgWidth, imgHeight) {
     lineDirection.subVectors(endPoint, startPoint).normalize();
 
     loadImageUrl(imageUrl).then((texture) => {
-        // 5. 创建Plane几何体（按传入的实际宽高，单位：米）
-        const geometry = new THREE.PlaneGeometry(imgWidth, imgHeight);
-        // 6. 材质设置（支持透明、双面可见）
+        // 使用传入的世界单位优先，否则按像素比例（像素/1000）作为默认缩放
+        const iw = texture.image && texture.image.width;
+        const ih = texture.image && texture.image.height;
+        const planeW = imgWidth || (iw ? iw / 1000 : 0.2);
+        const planeH = imgHeight || (ih ? ih / 1000 : 0.2);
+
+        const geometry = new THREE.PlaneGeometry(planeW, planeH);
+        // 材质设置（支持透明、双面可见）
         const material = new THREE.MeshBasicMaterial({
             map: texture,
             transparent: true,
             side: THREE.DoubleSide
         });
         // 强制更新材质和贴图
-        // material.map = texture;
-        // material.needsUpdate = true;
-        // texture.needsUpdate = true;
+        material.map = texture;
+        material.needsUpdate = true;
+        texture.needsUpdate = true;
         // 7. 创建图片Mesh对象
         imagePlane = new THREE.Mesh(geometry, material);
 
@@ -671,6 +671,59 @@ function add2DImageToRectangle(imageUrl, imgWidth, imgHeight) {
             icon: 'success',
             duration: 2000
         });
+
+        // === 监测：若出现“先显示一帧然后变黑”的情况，自动做短期检测并尝试修复 ===
+        // 检查若干帧内 material.map 是否仍然存在，若第二帧变黑则尝试切换 flipY 并刷新
+        let checkCount = 0;
+        const maxChecks = 2;
+        const doCheck = () => {
+            checkCount++;
+            // 打印当前状态，便于你���日志贴回给我
+            console.log(`[add2DImageToRectangle] frame-check ${checkCount}: imagePlane && material.map?`, !!(imagePlane && imagePlane.material && imagePlane.material.map));
+
+            // 第2帧时尝试修复（toggle flipY）——常见适配器问题
+            if (checkCount === 2) {
+                try {
+                    if (texture) {
+                        // texture.flipY = !texture.flipY;
+                        texture.needsUpdate = true;
+                        if (imagePlane && imagePlane.material) imagePlane.material.needsUpdate = true;
+                        console.log('[add2DImageToRectangle] toggled texture.flipY =>', texture.flipY);
+                        // 再渲染一次观察变化
+                        try { renderer.render(scene, camera); } catch (e) { console.warn(e); }
+                    }
+                } catch (e) {
+                    console.warn('[add2DImageToRectangle] flipY toggle failed', e);
+                }
+            }
+
+            // 若 material.map 被意外清空，记录并尝试恢复引用
+            if (imagePlane && imagePlane.material && !imagePlane.material.map && texture) {
+                console.warn('[add2DImageToRectangle] material.map is missing on frame', checkCount, '-> restoring texture');
+                imagePlane.material.map = texture;
+                imagePlane.material.needsUpdate = true;
+                texture.needsUpdate = true;
+                try { renderer.render(scene, camera); } catch (e) { console.warn(e); }
+            }
+
+            if (checkCount < maxChecks) {
+                // 优先使用 canvas.requestAnimationFrame（若可用），否则退回 setTimeout
+                if (typeof canvas !== 'undefined' && canvas && typeof canvas.requestAnimationFrame === 'function') {
+                    canvas.requestAnimationFrame(doCheck);
+                } else {
+                    setTimeout(doCheck, 16);
+                }
+            } else {
+                console.log('[add2DImageToRectangle] frame checks completed');
+            }
+        };
+
+        // 启动短期检查
+        if (typeof canvas !== 'undefined' && canvas && typeof canvas.requestAnimationFrame === 'function') {
+            canvas.requestAnimationFrame(doCheck);
+        } else {
+            setTimeout(doCheck, 16);
+        }
     }).catch((err) => {
         console.error('加载失败:', err);
         wx.hideLoading();

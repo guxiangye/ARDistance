@@ -66,6 +66,6 @@ Page({
   // 新增：加载饮料柜模型的按钮点击事件
   add2DImageToRectangle() {
     // 调用cameraBusiness的方法加载饮料柜
-    cameraBusiness.add2DImageToRectangle('https://pic.rmb.bdstatic.com/bjh/news/3fe6db1a8d291be39192f9a06c74ce99.png', 0.2, 0.2);
+    cameraBusiness.add2DImageToRectangle('https://a2-sfa.oss-cn-shanghai.aliyuncs.com/img/3.jpg', 0.2, 0.2);
   },
 });
