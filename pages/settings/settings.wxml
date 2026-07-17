@@ -1,0 +1,60 @@
+<view class="page">
+    <view class="page__bd">
+        <view class="weui-panel">
+            <view class="weui-panel__hd">权限设置</view>
+            <view class="weui-panel__bd">
+                <!-- 相机权限 -->
+                <view class="weui-media-box weui-media-box_text permission-item">
+                    <view class="weui-media-box__title">相机权限</view>
+                    <view class="weui-media-box__info">
+                        <view class="weui-media-box__info-meta permission-status {{cameraPermission === '已授权' ? 'success' : cameraPermission === '已拒绝' ? 'error' : ''}}">
+                            {{cameraPermission}}
+                        </view>
+                        <view class="weui-media-box__info-meta">
+                            <button class="weui-btn mini-btn" type="primary" size="mini" bindtap="onCameraAuth">
+                                {{cameraPermission === '已授权' ? '已开启' : '去授权'}}
+                            </button>
+                        </view>
+                    </view>
+                </view>
+
+                <!-- 相册权限 -->
+                <view class="weui-media-box weui-media-box_text permission-item">
+                    <view class="weui-media-box__title">相册权限</view>
+                    <view class="weui-media-box__info">
+                        <view class="weui-media-box__info-meta permission-status {{albumPermission === '已授权' ? 'success' : albumPermission === '已拒绝' ? 'error' : ''}}">
+                            {{albumPermission}}
+                        </view>
+                        <view class="weui-media-box__info-meta">
+                            <button class="weui-btn mini-btn" type="primary" size="mini" bindtap="onAlbumAuth">
+                                {{albumPermission === '已授权' ? '已开启' : '去授权'}}
+                            </button>
+                        </view>
+                    </view>
+                </view>
+
+                <!-- 位置权限 -->
+                <view class="weui-media-box weui-media-box_text permission-item">
+                    <view class="weui-media-box__title">位置权限</view>
+                    <view class="weui-media-box__info">
+                        <view class="weui-media-box__info-meta permission-status {{locationPermission === '已授权' ? 'success' : locationPermission === '已拒绝' ? 'error' : ''}}">
+                            {{locationPermission}}
+                        </view>
+                        <view class="weui-media-box__info-meta">
+                            <button class="weui-btn mini-btn" type="primary" size="mini" bindtap="onLocationAuth">
+                                {{locationPermission === '已授权' ? '已开启' : '去授权'}}
+                            </button>
+                        </view>
+                    </view>
+                </view>
+            </view>
+        </view>
+
+        <view class="tips">
+            <view class="tips-title">温馨提示</view>
+            <view class="tips-content">
+                <text>AR功能需要相机权限才能正常工作。\n位置权限用于获取您的当前位置信息。\n如有权限问题，请点击上方按钮前往设置开启。</text>
+            </view>
+        </view>
+    </view>
+</view>
